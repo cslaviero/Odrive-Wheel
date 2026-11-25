@@ -475,6 +475,10 @@ interfaces:
             doc: There isn't a valid position estimate available.
       step_dir_active: readonly bool
       last_drv_fault: readonly uint32
+      is_available:
+        type: readonly bool
+        c_getter: is_available()
+        brief: Whether this axis has a physical motor stage on the selected board.
       steps: 
         type: readonly int64
         brief: The current commanded position, in steps, while in `step_dir` mode
@@ -483,6 +487,8 @@ interfaces:
         brief: The current state of the axis
       requested_state: 
         type: AxisState
+        c_getter: requested_state_
+        c_setter: set_requested_state
         brief: The user's commanded axis state
         doc: |
           This is used to command the axis to change state or perform certain routines.

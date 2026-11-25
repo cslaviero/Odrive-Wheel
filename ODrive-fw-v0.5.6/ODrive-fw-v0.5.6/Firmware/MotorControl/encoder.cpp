@@ -229,6 +229,10 @@ void Encoder::enc_index_cb() {
 }
 
 void Encoder::set_idx_subscribe(bool override_enable) {
+    if (!axis_->is_available()) {
+        return;
+    }
+
     if (config_.use_index && (override_enable || !config_.find_idx_on_lockin_only)) {
         if (!index_gpio_.subscribe(true, false, enc_index_cb_wrapper, this)) {
             odrv.misconfigured_ = true;
@@ -260,6 +264,10 @@ void Encoder::check_pre_calibrated() {
 
 // Function that sets the current encoder count to a desired 32-bit value.
 void Encoder::set_linear_count(int32_t count) {
+    if (!axis_->is_available()) {
+        return;
+    }
+
     // Disable interrupts to make a critical section to avoid race condition
     uint32_t prim = cpu_enter_critical();
 
@@ -922,6 +930,10 @@ done:
 }
 
 void Encoder::abs_spi_cs_pin_init(){
+    if (!axis_->is_available()) {
+        return;
+    }
+
     // Decode and init cs pin
 #if HW_VERSION_MAJOR == 4
     if (mode_ == MODE_SPI_ABS_MA732)

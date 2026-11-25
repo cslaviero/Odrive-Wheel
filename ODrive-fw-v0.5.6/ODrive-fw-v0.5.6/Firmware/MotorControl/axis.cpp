@@ -95,6 +95,11 @@ static void run_state_machine_loop_wrapper(void* ctx) {
 
 // @brief Starts run_state_machine_loop in a new thread
 void Axis::start_thread() {
+    if (!is_available()) {
+        requested_state_ = AXIS_STATE_UNDEFINED;
+        return;
+    }
+
     osThreadDef(thread_def, run_state_machine_loop_wrapper, thread_priority_, 0, stack_size_ / sizeof(StackType_t));
     thread_id_ = osThreadCreate(osThread(thread_def), this);
     thread_id_valid_ = true;
@@ -271,7 +276,7 @@ bool Axis::start_closed_loop_control() {
             controller_.pos_estimate_circular_src_.disconnect();
             controller_.pos_wrap_src_.disconnect();
             controller_.vel_estimate_src_.connect_to(&sensorless_estimator_.vel_estimate_);
-        } else if (controller_.config_.load_encoder_axis < AXIS_COUNT) {
+        } else if (controller_.config_.load_encoder_axis < PHYSICAL_AXIS_COUNT) {
             Axis* ax = &axes[controller_.config_.load_encoder_axis];
             controller_.pos_estimate_circular_src_.connect_to(&ax->encoder_.pos_circular_);
             controller_.pos_wrap_src_.connect_to(&controller_.config_.circular_setpoint_range);
@@ -424,7 +429,7 @@ bool Axis::run_homing() {
     // Set the current position to 0, the target to zero, and make sure we're path planning from 0 to 0
     encoder_.set_linear_count(0); 
     const auto load_encoder_axis = controller_.config_.load_encoder_axis;
-    if(load_encoder_axis != axis_num_ && load_encoder_axis < AXIS_COUNT) {
+    if(load_encoder_axis != axis_num_ && load_encoder_axis < PHYSICAL_AXIS_COUNT) {
         axes[load_encoder_axis].encoder_.set_linear_count(0);
     }
     controller_.input_pos_ = 0.0f;

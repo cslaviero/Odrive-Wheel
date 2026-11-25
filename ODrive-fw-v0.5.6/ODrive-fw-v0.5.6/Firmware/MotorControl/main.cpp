@@ -229,6 +229,9 @@ void ODrive::enter_dfu_mode() {
 bool ODrive::any_error() {
     return error_ != ODrive::ERROR_NONE
         || std::any_of(axes.begin(), axes.end(), [](Axis& axis){
+            if (!axis.is_available()) {
+                return false;
+            }
             return axis.error_ != Axis::ERROR_NONE
                 || axis.motor_.error_ != Motor::ERROR_NONE
                 || axis.sensorless_estimator_.error_ != SensorlessEstimator::ERROR_NONE
@@ -238,9 +241,9 @@ bool ODrive::any_error() {
 }
 
 uint64_t ODrive::get_drv_fault() {
-#if AXIS_COUNT == 1
+#if PHYSICAL_AXIS_COUNT == 1
     return motors[0].gate_driver_.get_error();
-#elif AXIS_COUNT == 2
+#elif PHYSICAL_AXIS_COUNT == 2
     return (uint64_t)motors[0].gate_driver_.get_error() | ((uint64_t)motors[1].gate_driver_.get_error() << 32ULL);
 #else
     #error "not supported"
@@ -356,8 +359,8 @@ void ODrive::sampling_cb() {
     n_evt_sampling_++;
 
     MEASURE_TIME(task_times_.sampling) {
-        for (auto& axis: axes) {
-            axis.encoder_.sample_now();
+        for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+            axes[i].encoder_.sample_now();
         }
     }
 }
@@ -388,7 +391,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
         // this safety check doesn't work.
         // TODO: maybe we should add a check to output ports that prevents
         // double-setting the value.
-        for (auto& axis: axes) {
+        for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+            auto& axis = axes[i];
             axis.acim_estimator_.slip_vel_.reset();
             axis.acim_estimator_.stator_phase_vel_.reset();
             axis.acim_estimator_.stator_phase_.reset();
@@ -414,7 +418,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
         odrv.oscilloscope_.update();
     }
 
-    for (auto& axis : axes) {
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
         MEASURE_TIME(axis.task_times_.endstop_update) {
             axis.min_endstop_.update();
             axis.max_endstop_.update();
@@ -422,7 +427,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
     }
 
     MEASURE_TIME(task_times_.control_loop_checks) {
-        for (auto& axis: axes) {
+        for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+            auto& axis = axes[i];
             // look for errors at axis level and also all subcomponents
             bool checks_ok = axis.do_checks(timestamp);
 
@@ -437,7 +443,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
         }
     }
 
-    for (auto& axis: axes) {
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
         // Sub-components should use set_error which will propegate to this error_
         MEASURE_TIME(axis.task_times_.thermistor_update) {
             axis.motor_.fet_thermistor_.update();
@@ -451,7 +458,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
     // Controller of either axis might use the encoder estimate of the other
     // axis so we process both encoders before we continue.
 
-    for (auto& axis: axes) {
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
         MEASURE_TIME(axis.task_times_.sensorless_estimator_update)
             axis.sensorless_estimator_.update();
 
@@ -472,7 +480,8 @@ void ODrive::control_loop_cb(uint32_t timestamp) {
     }
 
     // Tell the axis threads that the control loop has finished
-    for (auto& axis: axes) {
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
         if (axis.thread_id_) {
             osSignalSet(axis.thread_id_, 0x0001);
         }
@@ -558,8 +567,9 @@ static void rtos_main(void*) {
     pwm0_input.init();
 
     // Set up the CS pins for absolute encoders (TODO: move to GPIO init switch statement)
-    for(auto& axis : axes){
-        if(axis.encoder_.config_.mode & Encoder::MODE_FLAG_ABS){
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
+        if (axis.encoder_.config_.mode & Encoder::MODE_FLAG_ABS) {
             axis.encoder_.abs_spi_cs_pin_init();
         }
     }
@@ -567,15 +577,16 @@ static void rtos_main(void*) {
     // Try to initialized gate drivers for fault-free startup.
     // If this does not succeed, a fault will be raised and the idle loop will
     // periodically attempt to reinit the gate driver.
-    for(auto& axis: axes){
-        axis.motor_.setup();
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        axes[i].motor_.setup();
     }
 
-    for(auto& axis: axes){
-        axis.encoder_.setup();
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        axes[i].encoder_.setup();
     }
 
-    for(auto& axis: axes){
+    for (size_t i = 0; i < PHYSICAL_AXIS_COUNT; ++i) {
+        auto& axis = axes[i];
         axis.acim_estimator_.idq_src_.connect_to(&axis.motor_.Idq_setpoint_);
     }
 
@@ -588,7 +599,7 @@ static void rtos_main(void*) {
     // converge. If the DRV chip is unpowered, the motor will not become ready
     // but we still enter idle state.
     for (size_t i = 0; i < 2000; ++i) {
-        bool motors_ready = std::all_of(axes.begin(), axes.end(), [](auto& axis) {
+        bool motors_ready = std::all_of(axes.begin(), axes.begin() + PHYSICAL_AXIS_COUNT, [](auto& axis) {
             return axis.motor_.current_meas_.has_value();
         });
         if (motors_ready) {

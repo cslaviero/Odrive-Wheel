@@ -30,6 +30,13 @@
 
 #define AXIS_COUNT (2)
 
+// Keep AXIS_COUNT for the persisted configuration and the public interface.
+#if defined(MKS_XDRIVE_MINI) && MKS_XDRIVE_MINI
+#define PHYSICAL_AXIS_COUNT (1)
+#else
+#define PHYSICAL_AXIS_COUNT AXIS_COUNT
+#endif
+
 // Total count of GPIOs, including encoder pins, CAN pins and a dummy GPIO0.
 // ODrive v3.4 and earlier don't have GPIOs 6, 7 and 8 but to keep the numbering
 // consistent we just leave a gap in the counting scheme.

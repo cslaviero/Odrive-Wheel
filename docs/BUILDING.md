@@ -62,6 +62,7 @@ Wraps autogen + MSYS2 + ARM GCC. Requires MSYS2 at `C:\msys64` (override with
 .\build-local.ps1                     # full clean build
 .\build-local.ps1 -NoClean            # incremental (skip make clean)
 .\build-local.ps1 -SkipSubmoduleInit  # skip git submodule update
+.\build-local.ps1 -MksXDriveMini     # one physical motor stage
 ```
 
 ### Option C — Manual (Linux / WSL / macOS)
@@ -82,6 +83,28 @@ make -j$(nproc)
 ```
 
 Output artifacts: `Odrive-Wheel/build/odrive-wheel.{elf,hex,bin}`.
+
+### MKS XDrive Mini
+
+Use `make -j$(nproc) MKS_XDRIVE_MINI=1` in step 2 for the MKS XDrive Mini.
+The default build keeps both physical axes. Both profiles use the same
+artifact names, so label or copy each binary before building another profile.
+The Mini keeps the Axis 1 settings and interface for compatibility. Over
+Web Serial, `r axis0.is_available` returns `1` and `r axis1.is_available`
+returns `0`. The unavailable axis stays disarmed and its state requests
+are ignored.
+
+For an SPI comparison, save the current settings and retain the
+[v1.1.4 release binary](https://github.com/eagabriel/Odrive-Wheel/releases/tag/v1.1.4).
+On each build, capture `sys.encraw!` and `r axis0.encoder.spi_error_rate`
+at the start and end of identical 60-second windows. Start with the motor
+disarmed, first stationary and then moving the wheel by hand. Compare
+`delta_xfr / (delta_ok + delta_pty + delta_xfr)`, `delta_ok / seconds`
+and the Axis 0 errors. Valid diagnostic frames are outside those counters.
+After checking the disarmed results, repeat with the motor armed without
+effects, then at reduced FFB torque, then in normal use. To roll back,
+flash the original release binary using the configurator's local-file
+DFU option and verify the loaded configuration against the saved settings.
 
 ## Updating OpenFFBoard upstream
 

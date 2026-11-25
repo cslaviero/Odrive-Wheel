@@ -80,7 +80,12 @@ DRV_GATE_CURRENT ?= 0
 # ODrive-fw-v0.5.6/.../Board/v3/startup_stm32f405xx.o ou faça `make clean`.
 BOOT_DELAY_MS ?= 2000
 
+# The XDrive Mini has no second motor stage. Keep the shared timer and ADC
+# setup, but omit Axis 1 hardware operations for this build.
+MKS_XDRIVE_MINI ?= 0
+
 DEFS = -DSTM32F405xx \
+       -DMKS_XDRIVE_MINI=$(MKS_XDRIVE_MINI) \
        -DDRV8301_GATE_CURRENT_SETTING=$(DRV_GATE_CURRENT) \
        -DUSE_HAL_DRIVER \
        -DHSE_VALUE=8000000 \
@@ -108,10 +113,7 @@ DEFS = -DSTM32F405xx \
        -D__packed=__attribute__\(\(__packed__\)\)
 
 # --- Sources: locais (patches MKS XDrive Mini) -------------------------------
-# Usamos o board.cpp upstream direto — motors[1] ficam em memoria valida
-# pois AXIS_COUNT=2 (default stock). MKS main.cpp patch opcional esta em
-# motor setup (axes[0] only) — mas como motor[1] nao tem hardware, setup
-# falha graciosamente com timeout SPI.
+# board_v3.cpp keeps both axis objects for the interface and saved settings.
 C_SOURCES_LOCAL = \
   src/instrumentation_stubs.c \
   src/usb_descriptors.c \
@@ -330,6 +332,15 @@ OBJECTS     = $(C_OBJECTS) $(CPP_OBJECTS) $(ASM_OBJECTS)
 
 # --- Default -----------------------------------------------------------------
 all: $(BUILD_DIR)/$(TARGET).elf $(BUILD_DIR)/$(TARGET).hex $(BUILD_DIR)/$(TARGET).bin
+
+# Make does not track compiler flags. Rebuild the objects when switching boards.
+BOARD_PROFILE_STAMP := $(BUILD_DIR)/.mks-xdrive-mini-$(MKS_XDRIVE_MINI)
+$(OBJECTS): $(BOARD_PROFILE_STAMP)
+
+$(BOARD_PROFILE_STAMP):
+	@mkdir -p $(BUILD_DIR)
+	@rm -f $(BUILD_DIR)/.mks-xdrive-mini-*
+	@touch $@
 
 # --- Compile rules -----------------------------------------------------------
 $(BUILD_DIR)/%.o: %.c

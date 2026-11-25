@@ -243,7 +243,7 @@ bool Controller::update() {
             pos_setpoint_ += current_meas_period * vel_setpoint_; // Delta pos
         } break;
         case INPUT_MODE_MIRROR: {
-            if (config_.axis_to_mirror < AXIS_COUNT) {
+            if (config_.axis_to_mirror < PHYSICAL_AXIS_COUNT) {
                 std::optional<float> other_pos = axes[config_.axis_to_mirror].encoder_.pos_estimate_.present();
                 std::optional<float> other_vel = axes[config_.axis_to_mirror].encoder_.vel_estimate_.present();
                 std::optional<float> other_torque = axes[config_.axis_to_mirror].controller_.torque_output_.present();

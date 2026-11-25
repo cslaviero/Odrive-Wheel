@@ -19,6 +19,13 @@ class Axis;
 
 class Axis : public ODriveIntf::AxisIntf {
 public:
+    bool is_available() const { return axis_num_ < PHYSICAL_AXIS_COUNT; }
+    void set_requested_state(AxisState state) {
+        if (is_available()) {
+            requested_state_ = state;
+        }
+    }
+
     struct LockinConfig_t {
         float current = 10.0f;           // [A]
         float ramp_time = 0.4f;          // [s]

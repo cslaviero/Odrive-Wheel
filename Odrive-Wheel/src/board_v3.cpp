@@ -439,7 +439,7 @@ static bool fetch_and_reset_adcs(
         }
     }
 
-    if (m1_gate_driver.is_ready()) {
+    if (PHYSICAL_AXIS_COUNT > 1 && m1_gate_driver.is_ready()) {
         std::optional<float> phB = motors[1].phase_current_from_adcval(ADC2->DR);
         std::optional<float> phC = motors[1].phase_current_from_adcval(ADC3->DR);
         if (phB.has_value() && phC.has_value()) {
@@ -492,7 +492,9 @@ void TIM8_UP_TIM13_IRQHandler(void) {
     bool timer_update_missed = (counting_down_ == counting_down);
     if (timer_update_missed) {
         motors[0].disarm_with_error(Motor::ERROR_TIMER_UPDATE_MISSED);
-        motors[1].disarm_with_error(Motor::ERROR_TIMER_UPDATE_MISSED);
+        if (PHYSICAL_AXIS_COUNT > 1) {
+            motors[1].disarm_with_error(Motor::ERROR_TIMER_UPDATE_MISSED);
+        }
         return;
     }
     counting_down_ = counting_down;
@@ -529,7 +531,9 @@ void ControlLoop_IRQHandler(void) {
 
     if (!fetch_and_reset_adcs(&current0, &current1)) {
         motors[0].disarm_with_error(Motor::ERROR_BAD_TIMING);
-        motors[1].disarm_with_error(Motor::ERROR_BAD_TIMING);
+        if (PHYSICAL_AXIS_COUNT > 1) {
+            motors[1].disarm_with_error(Motor::ERROR_BAD_TIMING);
+        }
     }
 
     // If the motor FETs are not switching then we can't measure the current
@@ -540,12 +544,14 @@ void ControlLoop_IRQHandler(void) {
     if (!(TIM1->BDTR & TIM_BDTR_MOE_Msk)) {
         current0 = {0.0f, 0.0f};
     }
-    if (!(TIM8->BDTR & TIM_BDTR_MOE_Msk)) {
+    if (PHYSICAL_AXIS_COUNT > 1 && !(TIM8->BDTR & TIM_BDTR_MOE_Msk)) {
         current1 = {0.0f, 0.0f};
     }
 
     motors[0].current_meas_cb(timestamp - TIM1_INIT_COUNT, current0);
-    motors[1].current_meas_cb(timestamp, current1);
+    if (PHYSICAL_AXIS_COUNT > 1) {
+        motors[1].current_meas_cb(timestamp, current1);
+    }
 
     odrv.control_loop_cb(timestamp);
 
@@ -557,21 +563,29 @@ void ControlLoop_IRQHandler(void) {
 
     if (!fetch_and_reset_adcs(&current0, &current1)) {
         motors[0].disarm_with_error(Motor::ERROR_BAD_TIMING);
-        motors[1].disarm_with_error(Motor::ERROR_BAD_TIMING);
+        if (PHYSICAL_AXIS_COUNT > 1) {
+            motors[1].disarm_with_error(Motor::ERROR_BAD_TIMING);
+        }
     }
 
     motors[0].dc_calib_cb(timestamp + TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1) - TIM1_INIT_COUNT, current0);
-    motors[1].dc_calib_cb(timestamp + TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1), current1);
+    if (PHYSICAL_AXIS_COUNT > 1) {
+        motors[1].dc_calib_cb(timestamp + TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1), current1);
+    }
 
     motors[0].pwm_update_cb(timestamp + 3 * TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1) - TIM1_INIT_COUNT);
-    motors[1].pwm_update_cb(timestamp + 3 * TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1));
+    if (PHYSICAL_AXIS_COUNT > 1) {
+        motors[1].pwm_update_cb(timestamp + 3 * TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1));
+    }
 
     // If we did everything right, the TIM8 update handler should have been
     // called exactly once between the start of this function and now.
 
     if (timestamp_ != timestamp + TIM_1_8_PERIOD_CLOCKS * (TIM_1_8_RCR + 1)) {
         motors[0].disarm_with_error(Motor::ERROR_CONTROL_DEADLINE_MISSED);
-        motors[1].disarm_with_error(Motor::ERROR_CONTROL_DEADLINE_MISSED);
+        if (PHYSICAL_AXIS_COUNT > 1) {
+            motors[1].disarm_with_error(Motor::ERROR_CONTROL_DEADLINE_MISSED);
+        }
     }
 
     odrv.task_timers_armed_ = odrv.task_timers_armed_ && !TaskTimer::enabled;

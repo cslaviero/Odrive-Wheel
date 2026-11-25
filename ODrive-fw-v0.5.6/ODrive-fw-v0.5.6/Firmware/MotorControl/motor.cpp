@@ -210,6 +210,10 @@ extern "C" volatile uint32_t g_brake_resistor_armed_snapshot;
 extern "C" volatile uint32_t g_enable_brake_snapshot;
 
 bool Motor::arm(PhaseControlLaw<3>* control_law) {
+    if (!axis_->is_available()) {
+        return false;
+    }
+
     g_arm_call_cnt++;
     odrive_drv_trace(0xF0);
     axis_->mechanical_brake_.release();
